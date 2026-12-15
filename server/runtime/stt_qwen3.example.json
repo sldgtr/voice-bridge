@@ -1,0 +1,25 @@
+{
+  "host": "127.0.0.1",
+  "port": 18101,
+  "backend": "vulkan",
+  "device": 0,
+  "threads": 6,
+  "lazy_load": true,
+  "max_loaded_models": 1,
+  "log_request_body": false,
+  "models": [
+    {
+      "id": "qwen3-asr",
+      "family": "qwen3_asr",
+      "path": "models/qwen3-asr-1.7b-q8_0.gguf",
+      "task": "asr",
+      "mode": "offline",
+      "session_options": {
+        "qwen3_asr.audio_encoder_graph_arena_mb": 128,
+        "qwen3_asr.thinker_prefill_graph_arena_mb": 256,
+        "qwen3_asr.thinker_decode_graph_arena_mb": 256,
+        "qwen3_asr.thinker_weight_context_mb": 64
+      }
+    }
+  ]
+}

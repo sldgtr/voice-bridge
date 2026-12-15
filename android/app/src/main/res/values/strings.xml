@@ -1,0 +1,3 @@
+<resources>
+    <string name="accessibility_sync_description">仅同步你明确设置的联系人聊天内容至自己的 VoiceBridge 服务端。</string>
+</resources>

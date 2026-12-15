@@ -1,0 +1,19 @@
+{
+  "host": "127.0.0.1",
+  "port": 18102,
+  "backend": "cpu",
+  "device": 0,
+  "threads": 6,
+  "lazy_load": true,
+  "max_loaded_models": 1,
+  "log_request_body": false,
+  "models": [
+    {
+      "id": "moonshine-en",
+      "family": "moonshine_asr",
+      "path": "models/moonshine-streaming-medium-q8_0.gguf",
+      "task": "asr",
+      "mode": "offline"
+    }
+  ]
+}

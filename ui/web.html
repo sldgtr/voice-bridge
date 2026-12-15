@@ -1,0 +1,666 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a0d13">
+<title>VoiceBridge 文字僚机 · Wingman</title>
+<style>
+  :root {
+    --bg-root: #0a0d13;
+    --bg-surface: #111621;
+    --bg-elevated: #171d2b;
+    --bg-interactive: #1e2638;
+    --border-subtle: rgba(148, 163, 184, 0.14);
+    --border-strong: rgba(148, 163, 184, 0.28);
+    --text-primary: #f1f5f9;
+    --text-secondary: #94a3b8;
+    --text-muted: #64748b;
+    --accent: #3b82f6;
+    --accent-soft: rgba(59, 130, 246, 0.15);
+    --emerald: #10b981;
+    --ok: #22c55e;
+    --ok-soft: rgba(34, 197, 94, 0.14);
+    --warn: #f59e0b;
+    --warn-soft: rgba(245, 158, 11, 0.14);
+    --danger: #ef4444;
+    --danger-soft: rgba(239, 68, 68, 0.16);
+    --radius: 12px;
+    --font-sans: "Segoe UI Variable Text", "PingFang SC", "Microsoft YaHei UI", system-ui, sans-serif;
+    --font-mono: "Cascadia Mono", "JetBrains Mono", Consolas, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    min-height: 100%;
+    background: var(--bg-root);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  button, input, select, textarea {
+    font-family: inherit;
+    font-size: inherit;
+    color: inherit;
+  }
+  .shell {
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 12px 14px 48px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 12px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius);
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 700;
+    font-size: 15px;
+    letter-spacing: -0.01em;
+  }
+  .brand-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--emerald);
+    box-shadow: 0 0 8px rgba(16, 185, 129, 0.65);
+  }
+  .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .btn {
+    border: 1px solid var(--border-strong);
+    background: var(--bg-interactive);
+    color: var(--text-primary);
+    border-radius: 9px;
+    padding: 7px 12px;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background .15s, border-color .15s, transform .08s;
+  }
+  .btn:active { transform: scale(0.98); }
+  .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+  .btn-primary {
+    background: var(--accent);
+    border-color: transparent;
+    color: #fff;
+    font-weight: 600;
+  }
+  .btn-emerald {
+    background: rgba(16, 185, 129, 0.18);
+    border-color: rgba(16, 185, 129, 0.45);
+    color: #6ee7b7;
+  }
+  .btn-xs { padding: 4px 9px; font-size: 12px; border-radius: 7px; }
+  .card {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius);
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .select, .input, .textarea {
+    width: 100%;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-subtle);
+    border-radius: 9px;
+    padding: 9px 11px;
+    outline: none;
+    transition: border-color .15s;
+  }
+  .select:focus, .input:focus, .textarea:focus {
+    border-color: var(--accent);
+  }
+  .textarea { resize: vertical; min-height: 78px; }
+  .tabs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius);
+    padding: 5px;
+  }
+  .tab {
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    padding: 8px 6px;
+    border-radius: 8px;
+    font-weight: 600;
+    font-size: 13px;
+    cursor: pointer;
+    transition: background .15s, color .15s;
+  }
+  .tab.active {
+    background: var(--accent-soft);
+    color: #93c5fd;
+  }
+  .label {
+    font-size: 12px;
+    color: var(--text-secondary);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .meta-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--bg-interactive);
+    color: var(--text-secondary);
+  }
+  .light-banner {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    font-size: 13px;
+    border: 1px solid transparent;
+  }
+  .light-green { background: var(--ok-soft); border-color: rgba(34, 197, 94, 0.35); color: #bbf7d0; }
+  .light-yellow { background: var(--warn-soft); border-color: rgba(245, 158, 11, 0.4); color: #fde68a; }
+  .light-red { background: var(--danger-soft); border-color: rgba(239, 68, 68, 0.45); color: #fecaca; }
+  .option-card {
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-subtle);
+    border-radius: 10px;
+    padding: 11px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .option-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .option-style {
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: #93c5fd;
+  }
+  .option-text {
+    font-size: 15px;
+    font-weight: 600;
+    color: #fff;
+    user-select: text;
+    word-break: break-word;
+  }
+  .option-back { font-size: 13px; color: var(--text-secondary); }
+  .option-tone { font-size: 12px; color: var(--text-muted); }
+  .chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 2px; }
+  .chip {
+    font-size: 11px;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: rgba(148, 163, 184, 0.1);
+    color: var(--text-secondary);
+  }
+  .chat-log {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 320px;
+    overflow-y: auto;
+    padding: 4px 2px;
+  }
+  .bubble {
+    padding: 9px 11px;
+    border-radius: 10px;
+    font-size: 13px;
+    white-space: pre-wrap;
+    word-break: break-word;
+    user-select: text;
+  }
+  .bubble.user {
+    align-self: flex-end;
+    max-width: 86%;
+    background: var(--accent-soft);
+    border: 1px solid rgba(59, 130, 246, 0.35);
+  }
+  .bubble.assistant {
+    align-self: flex-start;
+    max-width: 94%;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-subtle);
+  }
+  .recent-msg-list {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    max-height: 150px;
+    overflow-y: auto;
+  }
+  .recent-msg {
+    font-size: 12px;
+    padding: 6px 8px;
+    border-radius: 7px;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-subtle);
+    cursor: pointer;
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .recent-msg:hover { border-color: var(--accent); }
+  .toast {
+    position: fixed;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: #1e293b;
+    color: #fff;
+    padding: 8px 14px;
+    border-radius: 999px;
+    border: 1px solid var(--border-strong);
+    font-size: 12px;
+    z-index: 999;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div class="shell">
+  <div class="topbar">
+    <div class="brand"><span class="brand-dot"></span><span>VoiceBridge 文字僚机</span></div>
+    <div class="row">
+      <button class="btn btn-xs" id="btn-persona-toggle" type="button">我的人设</button>
+      <button class="btn btn-xs" id="btn-auth-toggle" type="button">连接口令</button>
+    </div>
+  </div>
+
+  <!-- 口令配置卡（未认证或手动点开时显示） -->
+  <div class="card hidden" id="auth-card">
+    <div class="label"><span>服务器访问令牌（Bearer Token）</span><span id="auth-state" class="meta-pill">未连接</span></div>
+    <div class="row">
+      <input class="input" id="auth-token-input" type="password" placeholder="粘贴 VoiceBridge auth_token 或打开带 ?token= 的链接">
+    </div>
+    <div class="row" style="justify-content:flex-end">
+      <button class="btn btn-primary btn-xs" id="btn-save-token" type="button">保存并连接</button>
+    </div>
+  </div>
+
+  <!-- 人设编辑卡 -->
+  <div class="card hidden" id="persona-card">
+    <div class="label"><span>我的人设（同步注入文字僚机 & 语音转述）</span><button class="btn btn-xs" id="btn-close-persona" type="button">收起</button></div>
+    <input class="input" id="persona-bio" placeholder="自我介绍/身份，例如：中国男生，24岁，喜欢打王者、做饭和养宠物">
+    <input class="input" id="persona-style" placeholder="说话风格偏好，例如：口语简短、自然幽默、不要翻译腔或长难句">
+    <input class="input" id="persona-avoid" placeholder="雷区/忌用表达，例如：不用破折号、别说 darling/baby 等油腻称呼">
+    <div class="row" style="justify-content:flex-end">
+      <button class="btn btn-primary btn-xs" id="btn-save-persona" type="button">保存人设</button>
+    </div>
+  </div>
+
+  <!-- 联系人选择 -->
+  <div class="card">
+    <div class="label">
+      <span>当前聊天对象</span>
+      <span class="meta-pill" id="contact-meta">加载中…</span>
+    </div>
+    <div class="row" style="flex-wrap:nowrap">
+      <select class="select" id="contact-select"></select>
+      <button class="btn btn-xs" id="btn-reload-contacts" type="button" style="white-space:nowrap">刷新</button>
+    </div>
+  </div>
+
+  <!-- 模式切换 -->
+  <div class="tabs">
+    <button class="tab active" data-mode="localize" type="button">我要回话</button>
+    <button class="tab" data-mode="analyze" type="button">对方说啥</button>
+    <button class="tab" data-mode="brainwave" type="button">脑电波校准</button>
+  </div>
+
+  <!-- 1. 我要回话 -->
+  <div class="card" id="pane-localize">
+    <div class="label"><span>你想用中文表达的意思</span></div>
+    <textarea class="textarea" id="localize-draft" placeholder="例如：哈哈今天上班摸鱼了，你下班后腿还酸吗？"></textarea>
+    <input class="input" id="localize-hint" placeholder="可选补充语境，例如：刚发完工作吐槽，语气轻松关心">
+    <div class="row" style="justify-content:flex-end">
+      <button class="btn btn-primary" id="btn-run-localize" type="button">生成地道三档回复</button>
+    </div>
+    <div id="localize-result" class="hidden" style="display:flex;flex-direction:column;gap:8px"></div>
+  </div>
+
+  <!-- 2. 对方说啥 -->
+  <div class="card hidden" id="pane-analyze">
+    <div class="label"><span>对方发来的外语消息</span></div>
+    <textarea class="textarea" id="analyze-incoming" placeholder="粘贴对方的话，或点下方最近同步消息一键填入…"></textarea>
+    <div class="row" style="justify-content:flex-end">
+      <button class="btn btn-primary" id="btn-run-analyze" type="button">分析情绪潜台词 + 生成回复</button>
+    </div>
+    <div id="analyze-result" class="hidden" style="display:flex;flex-direction:column;gap:8px"></div>
+    <div class="label" style="margin-top:4px"><span>最近同步消息（点击填入对方来信）</span></div>
+    <div class="recent-msg-list" id="recent-msg-list"></div>
+  </div>
+
+  <!-- 3. 脑电波校准 & 验毒 -->
+  <div class="card hidden" id="pane-brainwave">
+    <div class="label">
+      <span>脑电波对齐 & 老外视角验毒</span>
+      <label class="row" style="gap:5px;font-size:12px;cursor:pointer">
+        <input type="checkbox" id="brainwave-inspect"><span>老外视角验毒模式</span>
+      </label>
+    </div>
+    <div class="chat-log" id="brainwave-log">
+      <div class="bubble assistant">你可以问我某个网络梗/外语怎么翻才地道，或者把刚生成的候选句发过来做「老外视角验毒」。如果你教我一个新词含义，我还会帮你生成词汇表条目。</div>
+    </div>
+    <div id="brainwave-suggested" class="hidden card" style="background:var(--bg-elevated);padding:10px"></div>
+    <div class="row" style="flex-wrap:nowrap">
+      <input class="input" id="brainwave-input" placeholder="输入中文问题，或粘贴外语句子验毒…">
+      <button class="btn btn-primary" id="btn-send-brainwave" type="button" style="white-space:nowrap">发送</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const TOKEN_KEY = "vb_web_token";
+  const urlParams = new URLSearchParams(location.search);
+  const urlToken = urlParams.get("token");
+  if (urlToken) {
+    localStorage.setItem(TOKEN_KEY, urlToken);
+    history.replaceState(null, "", location.pathname);
+  }
+
+  let token = localStorage.getItem(TOKEN_KEY) || "";
+  let contacts = [];
+  let activeContactId = null;
+  let brainwaveHistory = [];
+  let lastResultContext = null;
+
+  function toast(msg) {
+    const el = document.createElement("div");
+    el.className = "toast";
+    el.textContent = msg;
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 2200);
+  }
+
+  async function api(path, opts = {}) {
+    const headers = { ...(opts.headers || {}) };
+    if (token) headers.Authorization = `Bearer ${token}`;
+    if (opts.body && !headers["Content-Type"]) headers["Content-Type"] = "application/json";
+    const res = await fetch(path, { ...opts, headers });
+    const text = await res.text();
+    let data = {};
+    try { data = text ? JSON.parse(text) : {}; } catch { data = { detail: text }; }
+    if (!res.ok) {
+      if (res.status === 401) {
+        $("auth-card").classList.remove("hidden");
+        $("auth-state").textContent = "需要有效令牌";
+      }
+      throw new Error(data.detail || `HTTP ${res.status}`);
+    }
+    return data;
+  }
+
+  function escapeHtml(str) {
+    return String(str ?? "")
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+
+  function renderAdviceResult(container, data, kind) {
+    const lightMap = {
+      green: ["light-green", "绿灯 · 表达自然"],
+      yellow: ["light-yellow", "黄灯 · 注意分寸或生词"],
+      red: ["light-red", "红灯 · 存在踩雷风险"],
+    };
+    const [cls, label] = lightMap[data.traffic_light] || lightMap.green;
+    const headerHtml = kind === "localize"
+      ? `<div><strong>意图理解：</strong>${escapeHtml(data.intent)}</div>`
+      : `<div><strong>对方情绪：</strong>${escapeHtml(data.emotion)}</div><div><strong>潜台词：</strong>${escapeHtml(data.subtext)}</div>`;
+
+    const warnHtml = `<div class="light-banner ${cls}"><div><strong>${label}</strong>${data.warning ? `：${escapeHtml(data.warning)}` : ""}</div></div>`;
+
+    const uncertainHtml = (data.uncertain_terms || []).map((u) => `
+      <div class="light-banner light-yellow">
+        <div><strong>未收录词「${escapeHtml(u.term)}」</strong>：猜你想表达「${escapeHtml(u.assumed_meaning)}」。${escapeHtml(u.suggestion)}</div>
+      </div>`).join("");
+
+    const optsHtml = (data.options || []).map((opt, idx) => {
+      const chips = (opt.key_phrases || []).map((k) => `<span class="chip">${escapeHtml(k.phrase)} = ${escapeHtml(k.meaning)}</span>`).join("");
+      return `
+        <div class="option-card">
+          <div class="option-head">
+            <span class="option-style">${escapeHtml(opt.style)}</span>
+            <div class="row">
+              <button class="btn btn-xs btn-emerald" data-inspect="${idx}" type="button">老外视角验毒</button>
+              <button class="btn btn-xs" data-copy="${idx}" type="button">复制</button>
+            </div>
+          </div>
+          <div class="option-text">${escapeHtml(opt.text)}</div>
+          <div class="option-back">反译：${escapeHtml(opt.back_translation)}</div>
+          ${opt.tone_note ? `<div class="option-tone">听感：${escapeHtml(opt.tone_note)}</div>` : ""}
+          ${chips ? `<div class="chips">${chips}</div>` : ""}
+        </div>`;
+    }).join("");
+
+    container.innerHTML = headerHtml + warnHtml + uncertainHtml + optsHtml;
+    container.classList.remove("hidden");
+
+    container.querySelectorAll("[data-copy]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const text = data.options[Number(btn.dataset.copy)].text;
+        await navigator.clipboard.writeText(text);
+        toast("已复制外语回复");
+      });
+    });
+    container.querySelectorAll("[data-inspect]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const opt = data.options[Number(btn.dataset.inspect)];
+        switchMode("brainwave");
+        $("brainwave-inspect").checked = true;
+        $("brainwave-input").value = `帮我以老外视角验毒这句：${opt.text}`;
+        lastResultContext = opt;
+        sendBrainwave();
+      });
+    });
+  }
+
+  async function loadContacts() {
+    const status = await api("/api/v1/copilot/status");
+    contacts = status.contacts || [];
+    $("auth-state").textContent = status.oauth_ready ? `已连接 (${status.email || "OAuth"})` : "已连接 (OAuth 未登录)";
+    const select = $("contact-select");
+    select.innerHTML = contacts.map((c) => `<option value="${c.id}">${escapeHtml(c.name)} (Tier ${c.tier} · ${escapeHtml(c.target_language)})</option>`).join("");
+    if (contacts.length) {
+      activeContactId = status.contact_id || contacts[0].id;
+      select.value = String(activeContactId);
+      await loadContactDetail(activeContactId);
+    } else {
+      $("contact-meta").textContent = "暂无联系人";
+    }
+  }
+
+  async function loadContactDetail(contactId) {
+    activeContactId = Number(contactId);
+    const detail = await api(`/api/v1/copilot/contacts/${activeContactId}`);
+    const c = detail.contact;
+    $("contact-meta").textContent = `Tier ${c.tier} · ${c.target_language} · ${c.timezone}`;
+    const incoming = (detail.messages || []).filter((m) => m.direction === "incoming").slice(-10).reverse();
+    const list = $("recent-msg-list");
+    list.innerHTML = incoming.length
+      ? incoming.map((m) => `<div class="recent-msg"><span>${escapeHtml(m.text)}</span><span style="color:var(--text-muted);white-space:nowrap">${escapeHtml(m.sent_at || "")}</span></div>`).join("")
+      : `<div style="font-size:12px;color:var(--text-muted)">暂无对方来信记录</div>`;
+    list.querySelectorAll(".recent-msg").forEach((el, idx) => {
+      el.addEventListener("click", () => {
+        $("analyze-incoming").value = incoming[idx].text;
+      });
+    });
+  }
+
+  async function loadPersona() {
+    const p = await api("/api/v1/memory/persona");
+    $("persona-bio").value = p.bio || "";
+    $("persona-style").value = p.style_notes || "";
+    $("persona-avoid").value = p.avoid_phrases || "";
+  }
+
+  function switchMode(mode) {
+    document.querySelectorAll(".tab").forEach((b) => b.classList.toggle("active", b.dataset.mode === mode));
+    ["localize", "analyze", "brainwave"].forEach((m) => {
+      $(`pane-${m}`).classList.toggle("hidden", m !== mode);
+    });
+  }
+
+  async function sendBrainwave() {
+    const msg = $("brainwave-input").value.trim();
+    if (!msg) return;
+    const btn = $("btn-send-brainwave");
+    btn.disabled = true;
+    const log = $("brainwave-log");
+    log.insertAdjacentHTML("beforeend", `<div class="bubble user">${escapeHtml(msg)}</div>`);
+    $("brainwave-input").value = "";
+    log.scrollTop = log.scrollHeight;
+    try {
+      const res = await api("/api/v1/copilot/brainwave", {
+        method: "POST",
+        body: JSON.stringify({
+          contact_id: activeContactId,
+          history: brainwaveHistory.slice(-20),
+          message: msg,
+          draft_or_result: lastResultContext,
+          inspect_mode: $("brainwave-inspect").checked,
+        }),
+      });
+      brainwaveHistory.push({ role: "user", content: msg }, { role: "assistant", content: res.reply });
+      log.insertAdjacentHTML("beforeend", `<div class="bubble assistant">${escapeHtml(res.reply)}</div>`);
+      log.scrollTop = log.scrollHeight;
+      const box = $("brainwave-suggested");
+      if (res.suggested_entry) {
+        const s = res.suggested_entry;
+        box.classList.remove("hidden");
+        box.innerHTML = `
+          <div class="label"><strong>建议写入词汇表 (${s.scope === "contact" ? "当前联系人" : "全局"})</strong></div>
+          <div style="font-size:13px">${escapeHtml(s.source_term)} → <strong>${escapeHtml(s.target_term)}</strong>${s.avoid_term ? `（避开：${escapeHtml(s.avoid_term)}）` : ""}</div>
+          <div style="font-size:12px;color:var(--text-muted)">${escapeHtml(s.notes || "")}</div>
+          <div class="row" style="justify-content:flex-end"><button class="btn btn-emerald btn-xs" id="btn-save-suggested" type="button">一键写入词汇表</button></div>`;
+        $("btn-save-suggested").addEventListener("click", async () => {
+          await api("/api/v1/memory/glossary", {
+            method: "POST",
+            body: JSON.stringify({
+              scope: s.scope,
+              contact_id: s.scope === "contact" ? (s.contact_id || activeContactId) : null,
+              source_term: s.source_term,
+              target_term: s.target_term,
+              avoid_term: s.avoid_term || "",
+              notes: s.notes || "",
+            }),
+          });
+          box.classList.add("hidden");
+          toast("已存入词汇表");
+        });
+      } else {
+        box.classList.add("hidden");
+      }
+    } catch (err) {
+      toast(err.message);
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  // Event bindings
+  document.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => switchMode(b.dataset.mode)));
+  $("btn-auth-toggle").addEventListener("click", () => $("auth-card").classList.toggle("hidden"));
+  $("btn-persona-toggle").addEventListener("click", async () => {
+    $("persona-card").classList.toggle("hidden");
+    if (!$("persona-card").classList.contains("hidden")) await loadPersona().catch((e) => toast(e.message));
+  });
+  $("btn-close-persona").addEventListener("click", () => $("persona-card").classList.add("hidden"));
+  $("btn-save-token").addEventListener("click", async () => {
+    token = $("auth-token-input").value.trim();
+    localStorage.setItem(TOKEN_KEY, token);
+    try {
+      await loadContacts();
+      $("auth-card").classList.add("hidden");
+      toast("连接成功");
+    } catch (e) { toast(e.message); }
+  });
+  $("btn-save-persona").addEventListener("click", async () => {
+    try {
+      await api("/api/v1/memory/persona", {
+        method: "PUT",
+        body: JSON.stringify({
+          bio: $("persona-bio").value.trim(),
+          style_notes: $("persona-style").value.trim(),
+          avoid_phrases: $("persona-avoid").value.trim(),
+        }),
+      });
+      $("persona-card").classList.add("hidden");
+      toast("人设已保存");
+    } catch (e) { toast(e.message); }
+  });
+  $("contact-select").addEventListener("change", (e) => loadContactDetail(e.target.value).catch((err) => toast(err.message)));
+  $("btn-reload-contacts").addEventListener("click", () => loadContacts().catch((err) => toast(err.message)));
+
+  $("btn-run-localize").addEventListener("click", async () => {
+    const draft = $("localize-draft").value.trim();
+    if (!draft || !activeContactId) return toast("请输入中文草稿并选择联系人");
+    const btn = $("btn-run-localize");
+    btn.disabled = true;
+    try {
+      const res = await api("/api/v1/copilot/localize", {
+        method: "POST",
+        body: JSON.stringify({ contact_id: activeContactId, draft_zh: draft, context_hint: $("localize-hint").value.trim() }),
+      });
+      lastResultContext = res;
+      renderAdviceResult($("localize-result"), res, "localize");
+    } catch (e) { toast(e.message); } finally { btn.disabled = false; }
+  });
+
+  $("btn-run-analyze").addEventListener("click", async () => {
+    const incoming = $("analyze-incoming").value.trim();
+    if (!incoming || !activeContactId) return toast("请输入对方发来的消息");
+    const btn = $("btn-run-analyze");
+    btn.disabled = true;
+    try {
+      const res = await api("/api/v1/copilot/analyze", {
+        method: "POST",
+        body: JSON.stringify({ contact_id: activeContactId, incoming_text: incoming }),
+      });
+      lastResultContext = res;
+      renderAdviceResult($("analyze-result"), res, "analyze");
+    } catch (e) { toast(e.message); } finally { btn.disabled = false; }
+  });
+
+  $("btn-send-brainwave").addEventListener("click", sendBrainwave);
+  $("brainwave-input").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendBrainwave(); }
+  });
+
+  if (!token) {
+    $("auth-card").classList.remove("hidden");
+  } else {
+    $("auth-token-input").value = token;
+    loadContacts().catch((e) => toast(e.message));
+  }
+})();
+</script>
+</body>
+</html>

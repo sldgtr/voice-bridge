@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <title>VoiceBridge 桌面微字幕</title>
+  <style>
+    :root {
+      --font-size: 24px;
+      --text-alpha: 0.96;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: transparent !important;
+      overflow: hidden;
+      font-family: "Segoe UI Variable Display", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+      user-select: none;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* 酷狗桌面歌词风：默认 0 边框、0 背景块、0 标题栏，只留悬浮描边大字 */
+    .lyric-stage {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      padding: 6px 14px 10px;
+      position: relative;
+      background: transparent;
+      border-radius: 12px;
+      transition: background 0.18s ease;
+    }
+
+    /* 仅鼠标悬停时：极淡提示可拖动边界，移开完全隐身 */
+    .lyric-stage:hover {
+      background: rgba(10, 14, 22, 0.28);
+    }
+
+    /* 悬停操作胶囊（平时完全不可见，移入浮现） */
+    .hover-dock {
+      position: absolute;
+      top: 4px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-4px);
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(15, 20, 32, 0.88);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.16s ease, transform 0.16s ease;
+      z-index: 10;
+    }
+
+    .lyric-stage:hover .hover-dock {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    .drag-handle {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 7px;
+      font-size: 11px;
+      color: #cbd5e1;
+      cursor: move;
+      border-right: 1px solid rgba(148, 163, 184, 0.2);
+      margin-right: 2px;
+    }
+
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #64748b;
+    }
+
+    .dot.on {
+      background: #22c55e;
+      box-shadow: 0 0 7px #22c55e;
+    }
+
+    .dock-btn {
+      background: transparent;
+      color: #e2e8f0;
+      border: none;
+      border-radius: 999px;
+      padding: 2px 7px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.12s ease, color 0.12s ease;
+    }
+
+    .dock-btn:hover {
+      background: rgba(255, 255, 255, 0.12);
+      color: #ffffff;
+    }
+
+    .dock-btn.active {
+      color: #86efac;
+    }
+
+    /* 悬浮字幕主体（无任何方框背景，酷狗描边发光字） */
+    .lyric-lines {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      text-align: center;
+      cursor: move;
+      opacity: var(--text-alpha);
+    }
+
+    .lyric-main {
+      font-size: var(--font-size);
+      font-weight: 800;
+      line-height: 1.24;
+      letter-spacing: 0.015em;
+      color: #ffffff;
+      /* 四向深色强描边 + 柔光底影：压在纯白微信或纯黑游戏上都极清晰 */
+      text-shadow:
+        -1.5px -1.5px 0 rgba(5, 8, 15, 0.95),
+         1.5px -1.5px 0 rgba(5, 8, 15, 0.95),
+        -1.5px  1.5px 0 rgba(5, 8, 15, 0.95),
+         1.5px  1.5px 0 rgba(5, 8, 15, 0.95),
+         0 0 10px rgba(0, 0, 0, 0.9),
+         0 2px 6px rgba(0, 0, 0, 0.85);
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+    }
+
+    .lyric-main.speak {
+      color: #e0f2fe;
+      text-shadow:
+        -1.5px -1.5px 0 rgba(7, 18, 38, 0.96),
+         1.5px -1.5px 0 rgba(7, 18, 38, 0.96),
+        -1.5px  1.5px 0 rgba(7, 18, 38, 0.96),
+         1.5px  1.5px 0 rgba(7, 18, 38, 0.96),
+         0 0 12px rgba(37, 99, 235, 0.55),
+         0 2px 8px rgba(0, 0, 0, 0.9);
+    }
+
+    .lyric-main.listen {
+      color: #ecfdf5;
+      text-shadow:
+        -1.5px -1.5px 0 rgba(4, 24, 18, 0.96),
+         1.5px -1.5px 0 rgba(4, 24, 18, 0.96),
+        -1.5px  1.5px 0 rgba(4, 24, 18, 0.96),
+         1.5px  1.5px 0 rgba(4, 24, 18, 0.96),
+         0 0 12px rgba(16, 185, 129, 0.5),
+         0 2px 8px rgba(0, 0, 0, 0.9);
+    }
+
+    .speaker-pill {
+      display: inline-block;
+      vertical-align: middle;
+      margin-right: 7px;
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-size: calc(var(--font-size) * 0.46);
+      font-weight: 800;
+      letter-spacing: 0.03em;
+      text-shadow: none;
+      transform: translateY(-2px);
+    }
+
+    .speaker-pill.speak {
+      background: rgba(37, 99, 235, 0.88);
+      color: #ffffff;
+    }
+
+    .speaker-pill.listen {
+      background: rgba(5, 150, 105, 0.9);
+      color: #ffffff;
+    }
+
+    .lyric-sub {
+      font-size: calc(var(--font-size) * 0.62);
+      font-weight: 600;
+      color: #e2e8f0;
+      text-shadow:
+        -1px -1px 0 rgba(5, 8, 15, 0.92),
+         1px -1px 0 rgba(5, 8, 15, 0.92),
+        -1px  1px 0 rgba(5, 8, 15, 0.92),
+         1px  1px 0 rgba(5, 8, 15, 0.92),
+         0 1px 6px rgba(0, 0, 0, 0.9);
+      max-width: 96%;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .lyric-idle {
+      font-size: 16px;
+      font-weight: 700;
+      color: rgba(241, 245, 249, 0.78);
+      text-shadow:
+        -1px -1px 0 rgba(5, 8, 15, 0.92),
+         1px -1px 0 rgba(5, 8, 15, 0.92),
+        -1px  1px 0 rgba(5, 8, 15, 0.92),
+         1px  1px 0 rgba(5, 8, 15, 0.92),
+         0 2px 8px rgba(0, 0, 0, 0.85);
+    }
+  </style>
+</head>
+<body>
+  <div class="lyric-stage" id="stage">
+    <div class="hover-dock" id="hover-dock">
+      <span class="drag-handle" id="drag-handle" title="按住拖动字幕位置">
+        <span class="dot" id="ov-dot"></span>
+        <span id="ov-state">待机</span>
+      </span>
+      <button class="dock-btn" id="ov-toggle-master" title="开启或关闭同传">开关</button>
+      <button class="dock-btn" id="ov-bilingual" title="切换双语对照 / 纯译文极简单行">双语</button>
+      <button class="dock-btn" id="ov-font-down" title="缩小字号">A-</button>
+      <button class="dock-btn" id="ov-font-up" title="放大字号">A+</button>
+      <button class="dock-btn" id="ov-lock" title="锁定并鼠标穿透（可在主界面解锁）">锁定</button>
+      <button class="dock-btn" id="ov-close" title="隐藏桌面字幕">✕</button>
+    </div>
+
+    <div class="lyric-lines" id="ov-lines">
+      <div class="lyric-idle">VoiceBridge 桌面字幕就绪 · 鼠标移入可拖动与调字号</div>
+    </div>
+  </div>
+  <script src="overlay.js"></script>
+</body>
+</html>

@@ -1,0 +1,855 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>VoiceBridge Studio · 双向实时同传</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="app-shell">
+
+  <!-- 顶部极简总控栏 -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand">
+        <div class="brand-mark">VB</div>
+        <div class="brand-text">
+          <span class="brand-title">VoiceBridge</span>
+          <span class="brand-sub" id="brand-mode-text">本机算力 · 双通道同传</span>
+        </div>
+      </div>
+
+      <button class="master-btn" id="btn-master" title="一键开启或暂停双向同传">
+        <span class="pulse-dot"></span>
+        <span id="master-label">同传已关闭 · 点击开启</span>
+      </button>
+
+      <button class="takeover-btn" id="btn-takeover" title="一键将系统默认麦克风切为虚拟麦：其他软件开麦即发译文语音，关闭或退出时自动还原你的物理麦克风">
+        <span class="led" id="led-takeover"></span>
+        <span id="label-takeover">全局接管系统麦</span>
+      </button>
+
+      <!-- 单颗汇总健康灯（点击展开 4 引擎明细） -->
+      <div class="health-wrap">
+        <button class="chip" id="chip-health" type="button" title="点击查看各 AI 引擎状态或重启引擎">
+          <span class="led connecting" id="led-health"></span>
+          <span id="label-health">算力连接中…</span>
+          <span style="opacity:.6">▾</span>
+        </button>
+        <div class="engine-popover" id="engine-popover">
+          <div id="cloud-engines-view" style="display:flex;flex-direction:column;gap:7px">
+            <div class="eng-row">
+              <div class="eng-row-left"><span class="led" id="led-cloud-asr"></span><span>Fun-ASR 实时</span><span class="eng-meta">百炼流式听写</span></div>
+              <span class="eng-meta mono" id="lat-cloud-asr">--</span>
+            </div>
+            <div class="eng-row">
+              <div class="eng-row-left"><span class="led" id="led-cloud-mt"></span><span>Qwen-MT Flash</span><span class="eng-meta">百炼极速翻译</span></div>
+              <span class="eng-meta mono" id="lat-cloud-mt">--</span>
+            </div>
+            <div class="eng-row">
+              <div class="eng-row-left"><span class="led" id="led-cloud-tts"></span><span id="name-cloud-tts">千问 / CosyVoice</span><span class="eng-meta">流式声线合成</span></div>
+              <span class="eng-meta mono" id="lat-cloud-tts">--</span>
+            </div>
+            <button class="btn btn-xs btn-primary" id="btn-pop-cloud-cfg" type="button" style="width:100%">配置 API Key / 切换引擎</button>
+          </div>
+          <div id="local-engines-view" style="display:none;flex-direction:column;gap:7px">
+            <div class="eng-row">
+              <div class="eng-row-left"><span class="led" id="led-qwen3"></span><span>Qwen3-ASR</span><span class="eng-meta">Vulkan 多语种</span></div>
+              <button class="btn btn-xs" data-engine="stt_qwen3">重启</button>
+            </div>
+            <div class="eng-row">
+              <div class="eng-row-left"><span class="led" id="led-moonshine"></span><span>Moonshine</span><span class="eng-meta">CPU 英文</span></div>
+              <button class="btn btn-xs" data-engine="stt_moonshine">重启</button>
+            </div>
+            <div class="eng-row">
+              <div class="eng-row-left"><span class="led" id="led-hymt"></span><span>HY-MT1.5</span><span class="eng-meta">Vulkan 翻译</span></div>
+              <button class="btn btn-xs" data-engine="hy_mt">重启</button>
+            </div>
+            <div class="eng-row">
+              <div class="eng-row-left"><span class="led" id="led-kokoro"></span><span>Kokoro TTS</span><span class="eng-meta">Vulkan 极速合成</span></div>
+              <button class="btn btn-xs" data-engine="tts_kokoro">重启</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="topbar-actions">
+      <button class="btn btn-copilot" id="btn-copilot" title="OAuth GPT 语音僚机、防聊死、刹车护栏与微信/QQ 记忆同步">GPT 僚机</button>
+      <button class="btn btn-voice-studio" id="btn-voices" title="录制我的声音或截取她刚说的话，复刻专属声线">声线复刻</button>
+      <button class="btn" id="btn-overlay" title="打开/隐藏酷狗风纯无边框桌面字幕">桌面微字幕</button>
+      <button class="btn" id="btn-remote" title="分享给另一台 Windows 或连接远程主机">跨机连接</button>
+      <button class="btn" id="btn-settings" title="云端 API Key、断句、热键与虚拟声卡设置">设置</button>
+    </div>
+  </header>
+
+  <!-- 实时诊断告警条（平时为空不占地，有问题立即醒目提示） -->
+  <section class="alert-strip" id="alert-strip"></section>
+
+  <!-- 双通道专注驾驶舱 -->
+  <main class="cockpit">
+
+    <!-- 左栏：我方发声通道 -->
+    <section class="channel-card speak">
+      <div class="channel-head">
+        <div class="channel-title-group">
+          <span class="channel-badge">我说话</span>
+          <div style="min-width:0">
+            <div class="channel-name" id="speak-title-text">中文 → 英文 · 送给对方</div>
+            <div class="channel-sub-row">
+              <span class="channel-sub" id="speak-route-summary">麦克风 → CABLE Input</span>
+              <button class="voice-pill speak" id="btn-speak-voice-pill" type="button" title="当前发声音色 · 点击展开调整">音色：--</button>
+            </div>
+          </div>
+        </div>
+        <div class="channel-head-right">
+          <label class="switch speak-sw" title="开启或暂停我方发声通道">
+            <input type="checkbox" id="sw-speak-enabled" checked>
+          </label>
+          <button class="btn btn-xs" id="btn-toggle-speak-drawer">设备与调音 ▾</button>
+          <button class="btn btn-xs" id="btn-clear-speak">清屏</button>
+        </div>
+      </div>
+
+      <!-- 始终可见的极简双电平 + 试音条 -->
+      <div class="compact-strip">
+        <div class="meter-inline">
+          <div class="meter-box">
+            <div class="meter-header">
+              <span>麦克风收音 · 门限 <strong class="mono" id="speak-gate-val">-38 dB</strong></span>
+              <span class="meter-pill" id="speak-gate-pill">环境音拦截中</span>
+            </div>
+            <div class="meter-track">
+              <div class="meter-fill speak" id="speak-in-bar"></div>
+              <div class="gate-marker" id="speak-gate-marker" style="left: 36%;"></div>
+            </div>
+          </div>
+          <div class="out-meter-wrap">
+            <label class="switch" title="开启后才会向虚拟麦播报英文语音">
+              <input type="checkbox" id="sw-speak-tts" checked>
+              <span>发声</span>
+            </label>
+            <div class="mini-meter" title="虚拟麦输出实时电平"><div class="meter-fill out-active" id="speak-out-bar"></div></div>
+            <button class="btn btn-xs btn-primary" id="btn-test-speak" title="往虚拟麦发一句测试语音">试音</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 折叠调音与设备抽屉（默认收起，点「设备与调音」展开） -->
+      <div class="drawer-panel" id="drawer-speak">
+        <div class="range-row">
+          <span style="font-size:11px;color:var(--text-muted)">抗噪门限</span>
+          <input type="range" id="speak-gate-slider" min="-55" max="-15" step="1" value="-38">
+          <label class="switch" title="对方说话时自动抬高麦门限，防止耳机漏音串麦"><input type="checkbox" id="sw-echo-guard" checked><span>防串音</span></label>
+          <label class="switch" title="按住热键说话模式（彻底免疫旁人声音）"><input type="checkbox" id="sw-ptt"><span>按住说(PTT)</span></label>
+          <label class="switch" title="发给虚拟麦的同时，自己耳机也轻声听一遍"><input type="checkbox" id="sw-speak-monitor"><span>本地返听</span></label>
+        </div>
+        <div class="control-grid">
+          <div class="field">
+            <label class="field-label"><span>采集物理麦克风</span><button class="btn btn-xs" id="btn-refresh-dev-1" style="padding:1px 6px">刷新</button></label>
+            <select class="select" id="sel-speak-in"></select>
+          </div>
+          <div class="field">
+            <label class="field-label"><span>翻译模式与语种</span></label>
+            <select class="select" id="sel-speak-mode">
+              <option value="fixed:zh:en">锁定：中文 → 英文 (推荐)</option>
+              <option value="fixed:en:zh">锁定：英文 → 中文</option>
+              <option value="auto_bi:zh:en">自动互译：中 ↔ 英</option>
+              <option value="fixed:zh:ja">锁定：中文 → 日文</option>
+              <option value="fixed:zh:ko">锁定：中文 → 韩文</option>
+            </select>
+          </div>
+          <div class="field">
+            <label class="field-label"><span>输出目标（应选 CABLE Input）</span></label>
+            <select class="select" id="sel-speak-out"></select>
+          </div>
+          <div class="field">
+            <label class="field-label"><span>对方听到的音色</span></label>
+            <select class="select" id="sel-speak-voice"></select>
+          </div>
+        </div>
+      </div>
+
+      <!-- 宽敞的发声字幕流 -->
+      <div class="feed" id="feed-speak">
+        <div class="empty-state">
+          <strong>准备好开口说话了</strong>
+          点击顶部「开启同传」说话即可；如需在游戏 / Discord / 浏览器直接发英文语音，点一下顶部「全局接管系统麦」。
+        </div>
+      </div>
+
+      <!-- GPT 僚机防聊死灵感条 + 护栏快速切换 -->
+      <div class="copilot-bar" id="copilot-bar">
+        <div class="copilot-bar-head">
+          <div class="row-inline" style="gap:6px">
+            <span class="copilot-tag">✨ GPT 接话灵感</span>
+            <button class="guard-pill bypass" id="btn-toggle-guard-mode" type="button" title="点击切换：旁路事后补救 ↔ 发前红绿灯拦截">护栏：旁路补救 ⇄</button>
+          </div>
+          <div class="row-inline" style="gap:5px">
+            <button class="btn btn-xs" id="btn-open-glossary-tab" type="button" title="管理联系人本地记忆库与全链路转述词汇表">记忆与词表</button>
+          </div>
+        </div>
+        <div class="copilot-chips" id="copilot-suggestions">
+          <span class="copilot-empty">对方开口后，这里会自动浮出 2~3 条接地气的接话灵感（点击即念）</span>
+        </div>
+      </div>
+
+      <!-- 应急打字代说 -->
+      <form class="composer" id="form-manual-speak">
+        <input class="input" id="input-manual-speak" type="text" placeholder="不方便开口时直接打字回车，立刻翻成英文念给对方听…" autocomplete="off">
+        <button class="btn btn-primary" type="submit">翻译并发声</button>
+      </form>
+    </section>
+
+    <!-- 右栏：监听对方通道 -->
+    <section class="channel-card listen">
+      <div class="channel-head">
+        <div class="channel-title-group">
+          <span class="channel-badge">听对方</span>
+          <div style="min-width:0">
+            <div class="channel-name" id="listen-title-text">英文 → 中文 · 念进耳机</div>
+            <div class="channel-sub-row">
+              <span class="channel-sub" id="listen-route-summary">Weixin.exe → 耳机</span>
+              <button class="voice-pill listen" id="btn-listen-voice-pill" type="button" title="当前耳机播报音色 · 点击展开调整">音色：--</button>
+            </div>
+          </div>
+        </div>
+        <div class="channel-head-right">
+          <label class="switch" title="开启或暂停监听对方通道">
+            <input type="checkbox" id="sw-listen-enabled" checked>
+          </label>
+          <button class="btn btn-xs" id="btn-toggle-listen-drawer">软件与调音 ▾</button>
+          <button class="btn btn-xs" id="btn-clear-listen">清屏</button>
+        </div>
+      </div>
+
+      <!-- 始终可见的极简来声电平 + 已接管软件条 -->
+      <div class="compact-strip">
+        <div class="meter-inline">
+          <div class="meter-box">
+            <div class="meter-header">
+              <span>对方来声 · 门限 <strong class="mono" id="listen-gate-val">-42 dB</strong></span>
+              <span class="meter-pill" id="listen-gate-pill">等待对方说话</span>
+            </div>
+            <div class="meter-track">
+              <div class="meter-fill listen" id="listen-in-bar"></div>
+              <div class="gate-marker" id="listen-gate-marker" style="left: 30%;"></div>
+            </div>
+          </div>
+          <div class="out-meter-wrap">
+            <label class="switch" title="把译文中文念进耳机">
+              <input type="checkbox" id="sw-listen-tts" checked>
+              <span>播报</span>
+            </label>
+            <div class="mini-meter" title="耳机输出实时电平"><div class="meter-fill out-active" id="listen-out-bar"></div></div>
+            <button class="btn btn-xs btn-emerald" id="btn-test-listen" title="往耳机发一句中文测试语音">试音</button>
+          </div>
+        </div>
+        <div class="app-chip-row" id="app-chip-list">
+          <span style="font-size:11px;color:var(--text-muted)">扫描通话软件中…</span>
+        </div>
+        <div class="sample-capture-bar">
+          <div class="sample-capture-info">
+            <span class="sample-dot" id="listen-sample-dot"></span>
+            <span class="sample-title">对方人声样本</span>
+            <span class="sample-meter-track"><span class="sample-meter-fill" id="listen-sample-bar"></span></span>
+            <span class="mono sample-sec" id="listen-sample-label">0.0s / 15s</span>
+          </div>
+          <button class="btn btn-xs btn-emerald" id="btn-quick-clone-her" type="button" title="把刚刚听到的对方说话片段截取出来，一键复刻她的声线">截取复刻她的声线</button>
+        </div>
+      </div>
+
+      <!-- 折叠软件与设备抽屉（默认收起） -->
+      <div class="drawer-panel" id="drawer-listen">
+        <div class="row-inline" style="justify-content:space-between">
+          <label class="switch" title="直接抓取整台电脑默认扬声器声音"><input type="checkbox" id="sw-listen-system"><span>改为抓取整机扬声器</span></label>
+          <button class="btn btn-xs" id="btn-refresh-apps">刷新运行中软件</button>
+        </div>
+        <div class="control-grid">
+          <div class="field">
+            <label class="field-label"><span>监听翻译方向</span></label>
+            <select class="select" id="sel-listen-mode">
+              <option value="fixed:en:zh">锁定：英文 → 中文 (推荐)</option>
+              <option value="auto_bi:en:zh">自动互译：英 ↔ 中</option>
+              <option value="fixed:ja:zh">锁定：日文 → 中文</option>
+              <option value="fixed:ko:zh">锁定：韩文 → 中文</option>
+              <option value="fixed:zh:en">锁定：中文 → 英文</option>
+            </select>
+          </div>
+          <div class="field">
+            <label class="field-label"><span>对方语音识别引擎</span></label>
+            <select class="select" id="sel-listen-asr">
+              <option value="auto">智能（英文用 CPU Moonshine）</option>
+              <option value="qwen3">统一用 Qwen3-ASR（高精度）</option>
+              <option value="moonshine">强制 CPU Moonshine</option>
+            </select>
+          </div>
+          <div class="field">
+            <label class="field-label"><span>播放到哪副耳机</span></label>
+            <select class="select" id="sel-listen-out"></select>
+          </div>
+          <div class="field">
+            <label class="field-label"><span>耳机播报音色</span></label>
+            <select class="select" id="sel-listen-voice"></select>
+          </div>
+        </div>
+      </div>
+
+      <!-- 宽敞的监听字幕流 -->
+      <div class="feed" id="feed-listen">
+        <div class="empty-state">
+          <strong>等待接管对方来声</strong>
+          点一下上方软件标签（如 Weixin.exe、Discord.exe、浏览器）即可多选同时监听，对方一开口这里就会出字幕并念进耳机。
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 底部精简状态条 -->
+  <footer class="footer">
+    <div class="hotkey-hints">
+      <span><kbd id="kbd-master">Ctrl+Alt+M</kbd> 开关同传</span>
+      <span><kbd id="kbd-overlay">Ctrl+Alt+L</kbd> 桌面微字幕</span>
+      <span><kbd id="kbd-ptt">F9</kbd> 按住说(PTT)</span>
+    </div>
+    <div class="row-inline">
+      <span id="vbcable-footer-status">虚拟声卡检测中…</span>
+      <span class="mono" id="footer-server-url">ws://127.0.0.1:18100</span>
+    </div>
+  </footer>
+</div>
+
+<!-- 弹窗：跨机连接 -->
+<div class="modal-backdrop" id="modal-remote">
+  <div class="modal">
+    <div class="modal-head">
+      <span class="modal-title">跨机连接 · 共享本机算力服务</span>
+      <button class="btn btn-xs" data-close="modal-remote">关闭</button>
+    </div>
+    <div class="modal-tabs">
+      <button class="tab-btn active" data-tab="tab-share">分享本机给另一台电脑</button>
+      <button class="tab-btn" data-tab="tab-connect">连到远程算力主机</button>
+    </div>
+    <div class="modal-body">
+      <div id="tab-share" class="tab-pane" style="display:flex;flex-direction:column;gap:12px">
+        <div class="section-box">
+          <div class="section-title">局域网 / 公网一键连接码</div>
+          <div class="section-desc">在另一台 Windows 打开便携版客户端，点「跨机连接 → 连到远程算力主机」，粘贴连接码即可远程使用本机显卡算力。</div>
+          <div class="code-box" id="share-code-preview">获取中…</div>
+          <div class="row-inline">
+            <button class="btn btn-primary" id="btn-copy-share-code">复制连接码</button>
+            <button class="btn" id="btn-refresh-share-info">刷新</button>
+          </div>
+        </div>
+        <div class="section-box">
+          <div class="section-title">公网远程地址（可选）</div>
+          <div class="section-desc">如已通过 Lucky / Cloudflare Tunnel 反代 18100 端口，填入 <span class="mono">wss://你的域名/ws/bridge</span> 即可生成异地远程连接码。</div>
+          <div class="row-inline">
+            <input class="input mono" id="input-public-ws" placeholder="wss://你的域名/ws/bridge">
+            <button class="btn" id="btn-save-public-ws">保存</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="tab-connect" class="tab-pane" style="display:none;flex-direction:column;gap:12px">
+        <div class="section-box">
+          <div class="section-title">方式一：粘贴一键连接码（推荐）</div>
+          <div class="row-inline">
+            <input class="input mono" id="input-import-code" placeholder="粘贴 vb1://... 连接码">
+            <button class="btn btn-primary" id="btn-import-code">导入并连接</button>
+          </div>
+        </div>
+        <div class="section-box">
+          <div class="section-title">方式二：手动填写服务端地址与密钥</div>
+          <div class="field">
+            <label class="field-label"><span>WebSocket 地址</span></label>
+            <input class="input mono" id="input-server-url" placeholder="ws://127.0.0.1:18100/ws/bridge">
+          </div>
+          <div class="field">
+            <label class="field-label"><span>访问密钥 (Token)</span></label>
+            <input class="input mono" id="input-server-token" placeholder="服务端 Token">
+          </div>
+          <div class="row-inline" style="justify-content:space-between">
+            <button class="btn" id="btn-reset-local">切回本机 (127.0.0.1)</button>
+            <button class="btn btn-primary" id="btn-save-remote">保存并重连</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 弹窗：声线复刻工作台 -->
+<div class="modal-backdrop" id="modal-voices">
+  <div class="modal modal-wide">
+    <div class="modal-head">
+      <span class="modal-title">声线复刻工作台 · 专属音色库</span>
+      <button class="btn btn-xs" data-close="modal-voices">关闭</button>
+    </div>
+    <div class="modal-tabs">
+      <button class="tab-btn active" data-tab="clone-tab-mic">录我的声音</button>
+      <button class="tab-btn" data-tab="clone-tab-her">截取她刚说的话</button>
+      <button class="tab-btn" data-tab="clone-tab-file">导入本地音频</button>
+    </div>
+    <div class="modal-body">
+      <div class="section-box">
+        <div class="control-grid">
+          <div class="field">
+            <label class="field-label"><span>声线名称</span></label>
+            <input class="input" id="input-clone-name" placeholder="例如：我的声线 / 她的声线" value="我的声线">
+          </div>
+          <div class="field">
+            <label class="field-label"><span>复刻引擎</span></label>
+            <select class="select" id="sel-clone-provider">
+              <option value="bailian">阿里云百炼 (Qwen-Audio 3.1 最新版)</option>
+              <option value="minimax">MiniMax (speech-2.8-turbo)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label class="field-label"><span>主要语种提示</span></label>
+            <select class="select" id="sel-clone-lang">
+              <option value="zh">中文样本（也支持跨语种说英文）</option>
+              <option value="en">英文样本（也支持跨语种说中文）</option>
+            </select>
+          </div>
+          <div class="field">
+            <label class="field-label"><span>复刻完自动应用到</span></label>
+            <select class="select" id="sel-clone-assign">
+              <option value="speak">「我说话」通道（用我的声音发英文）</option>
+              <option value="listen">「听对方」通道（用她的声音念中文）</option>
+              <option value="">仅保存到声线库</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="clone-tab-mic" class="tab-pane clone-pane" style="display:flex;flex-direction:column;gap:10px">
+          <div class="section-desc">使用你当前选中的物理麦克风录制 8~15 秒清晰干声（无需先开启同传）。照着下面提词卡用平时聊天的语气自然念一遍即可：</div>
+          <div class="script-card">
+            <div class="script-card-head">
+              <span class="script-tag">推荐照读稿 · 约 10~12 秒</span>
+              <div class="script-pills" id="script-pills">
+                <button class="script-pill active" type="button" data-script="chat">日常聊天风</button>
+                <button class="script-pill" type="button" data-script="mix">中英混读风</button>
+                <button class="script-pill" type="button" data-script="story">轻松互动风</button>
+              </div>
+            </div>
+            <div class="script-body" id="clone-script-text">喂，能听到吗？我这边刚把麦克风调好。今天晚上你想吃点什么，或者一会儿吃完饭咱们一起打两局游戏？别急，我等你消息。</div>
+          </div>
+          <div class="record-box">
+            <div class="record-meter-wrap">
+              <div class="record-status-row">
+                <span id="rec-status-text">准备就绪 · 点击开始录制</span>
+                <span class="mono" id="rec-seconds">0.0s / 20.0s</span>
+              </div>
+              <div class="meter-track"><div class="meter-fill speak" id="rec-peak-bar"></div></div>
+            </div>
+            <div class="row-inline">
+              <button class="btn btn-primary" id="btn-rec-toggle" type="button">开始录制干声</button>
+              <button class="btn btn-emerald" id="btn-clone-recorded" type="button" disabled>提交复刻</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="clone-tab-her" class="tab-pane clone-pane" style="display:none;flex-direction:column;gap:10px">
+          <div class="section-desc">通话时会自动保留最近 25 秒对方纯净说话片段（自动跳过静音）。凑够 5 秒即可一键截取并复刻她的专属声线。</div>
+          <div class="record-box">
+            <div class="record-meter-wrap">
+              <div class="record-status-row">
+                <span id="her-cache-text">当前已缓存对方人声</span>
+                <span class="mono" id="her-cache-seconds">0.0s</span>
+              </div>
+              <div class="meter-track"><div class="meter-fill listen" id="her-cache-bar"></div></div>
+            </div>
+            <button class="btn btn-emerald" id="btn-clone-her-sample" type="button">截取并复刻她的声线</button>
+          </div>
+        </div>
+
+        <div id="clone-tab-file" class="tab-pane clone-pane" style="display:none;flex-direction:column;gap:10px">
+          <div class="section-desc">支持 WAV / MP3 / M4A / OGG / FLAC（建议 5~20 秒单人清晰语音，百炼最低 3 秒、MiniMax 最低 10 秒）。</div>
+          <div class="record-box">
+            <div class="record-meter-wrap">
+              <div class="file-picked-name" id="picked-file-label">尚未选择本地音频文件</div>
+            </div>
+            <div class="row-inline">
+              <button class="btn" id="btn-pick-clone-file" type="button">选择音频文件…</button>
+              <button class="btn btn-emerald" id="btn-clone-picked" type="button" disabled>上传并复刻</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="section-box">
+        <div class="row-inline" style="justify-content:space-between">
+          <div class="section-title">已复刻声线库</div>
+          <button class="btn btn-xs" id="btn-refresh-voices" type="button">刷新列表</button>
+        </div>
+        <div class="cloned-list" id="cloned-voice-list">
+          <div class="section-desc">暂无已复刻声线，录制或截取一段音频即可创建。</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 弹窗：高级设置 -->
+<div class="modal-backdrop" id="modal-settings">
+  <div class="modal modal-wide">
+    <div class="modal-head">
+      <span class="modal-title">设置 · 云端引擎、断句、快捷键与虚拟声卡</span>
+      <button class="btn btn-xs" data-close="modal-settings">关闭</button>
+    </div>
+    <div class="modal-body">
+      <div class="section-box">
+        <div class="row-inline" style="justify-content:space-between">
+          <div class="section-title">云端引擎与 API Key（方案 B）</div>
+          <span class="mono" id="cloud-test-status" style="font-size:11px;color:var(--text-muted)"></span>
+        </div>
+        <div class="control-grid">
+          <div class="field">
+            <label class="field-label"><span>运行模式</span></label>
+            <select class="select" id="cfg-engine-mode">
+              <option value="cloud_bailian">云端极速模式（双路并发 · 0 显存）</option>
+              <option value="local_offline">本地离线模式（Vulkan）</option>
+            </select>
+          </div>
+          <div class="field">
+            <label class="field-label"><span>TTS 声线合成引擎</span></label>
+            <select class="select" id="cfg-tts-provider">
+              <option value="bailian">阿里云百炼（Qwen-Audio 3.1 最新版）</option>
+              <option value="minimax">MiniMax（speech-2.8-turbo）</option>
+            </select>
+          </div>
+          <div class="field">
+            <label class="field-label"><span>翻译风格</span></label>
+            <select class="select" id="cfg-translation-style">
+              <option value="casual">自然口语聊天风（qwen-flash · 去书面腔）</option>
+              <option value="accurate">标准机器直译（qwen-mt-flash）</option>
+            </select>
+          </div>
+          <div class="field">
+            <label class="field-label"><span>阿里云百炼 API Key</span><span class="mono" id="lbl-dashscope-status">未配置</span></label>
+            <input class="input mono" type="password" id="cfg-dashscope-key" placeholder="密钥（留空表示保持当前密钥不变）" autocomplete="off">
+          </div>
+          <div class="field">
+            <label class="field-label"><span>百炼地域 / 专属空间 ID</span></label>
+            <div class="row-inline">
+              <select class="select" id="cfg-dashscope-region" style="width:110px">
+                <option value="cn-beijing">北京</option>
+                <option value="ap-southeast-1">新加坡</option>
+              </select>
+              <input class="input mono" id="cfg-dashscope-workspace" placeholder="可选 Workspace ID">
+            </div>
+          </div>
+          <div class="field">
+            <label class="field-label"><span>MiniMax API Key（可选切换）</span><span class="mono" id="lbl-minimax-status">未配置</span></label>
+            <input class="input mono" type="password" id="cfg-minimax-key" placeholder="可选 · 填好即可切换 MiniMax 声线" autocomplete="off">
+          </div>
+          <div class="field">
+            <label class="field-label"><span>MiniMax 地域</span></label>
+            <select class="select" id="cfg-minimax-region">
+              <option value="cn">国内节点 (api-bj.minimaxi.com)</option>
+              <option value="intl">海外节点 (api.minimax.io)</option>
+            </select>
+          </div>
+        </div>
+        <div class="terms-wrap">
+          <div class="field-label"><span>专属翻译词表（昵称 / 固定译法，随云端配置一起保存）</span></div>
+          <div class="terms-list" id="terms-list"></div>
+          <div class="row-inline">
+            <input class="input" id="input-term-src" placeholder="原词，如：宝宝 / 开黑">
+            <input class="input" id="input-term-trg" placeholder="指定译文，如：babe / queue up">
+            <button class="btn btn-xs" id="btn-add-term" type="button">添加词条</button>
+          </div>
+        </div>
+        <div class="row-inline" style="justify-content:space-between;flex-wrap:wrap">
+          <div class="row-inline">
+            <button class="btn btn-primary" id="btn-save-cloud" type="button">保存云端配置</button>
+            <button class="btn" id="btn-test-cloud" type="button">测试连通性</button>
+          </div>
+          <button class="btn btn-xs" id="btn-open-voice-studio-from-cfg" type="button">打开声线复刻工作台 →</button>
+        </div>
+      </div>
+
+      <div class="section-box">
+        <div class="section-title">断句与语速微调</div>
+        <div class="control-grid">
+          <div class="field">
+            <label class="field-label"><span>我方停顿断句 (ms)</span><span class="mono" id="val-speak-pause">700</span></label>
+            <input type="range" id="cfg-speak-pause" min="250" max="1500" step="50" value="700">
+          </div>
+          <div class="field">
+            <label class="field-label"><span>监听停顿断句 (ms)</span><span class="mono" id="val-listen-pause">650</span></label>
+            <input type="range" id="cfg-listen-pause" min="250" max="1500" step="50" value="650">
+          </div>
+          <div class="field">
+            <label class="field-label"><span>监听声音门限 (dB)</span><span class="mono" id="val-listen-gate">-42</span></label>
+            <input type="range" id="cfg-listen-gate" min="-58" max="-18" step="1" value="-42">
+          </div>
+          <div class="field">
+            <label class="field-label"><span>发声语速</span><span class="mono" id="val-tts-speed">1.05x</span></label>
+            <input type="range" id="cfg-tts-speed" min="0.8" max="1.4" step="0.05" value="1.05">
+          </div>
+        </div>
+        <label class="switch"><input type="checkbox" id="cfg-highpass" checked><span>85Hz 高通滤波（滤除风扇/空调低频噪音）</span></label>
+      </div>
+
+      <div class="section-box">
+        <div class="section-title">全局快捷键（自动避开 AMD 驱动冲突）</div>
+        <div class="control-grid">
+          <div class="field">
+            <label class="field-label"><span>开关同传热键</span></label>
+            <input class="input mono" id="cfg-hotkey-speak" placeholder="Ctrl+Alt+M">
+          </div>
+          <div class="field">
+            <label class="field-label"><span>开关桌面微字幕</span></label>
+            <input class="input mono" id="cfg-hotkey-overlay" placeholder="Ctrl+Alt+L">
+          </div>
+        </div>
+      </div>
+
+      <div class="section-box">
+        <div class="section-title">酷狗风无边框微字幕</div>
+        <div class="control-grid">
+          <div class="field">
+            <label class="field-label"><span>文字透明度</span><span class="mono" id="val-overlay-opacity">95%</span></label>
+            <input type="range" id="cfg-overlay-opacity" min="50" max="100" step="5" value="95">
+          </div>
+          <div class="field">
+            <label class="field-label"><span>字幕字号</span><span class="mono" id="val-overlay-font">20px</span></label>
+            <input type="range" id="cfg-overlay-font" min="14" max="36" step="1" value="20">
+          </div>
+        </div>
+        <div class="row-inline" style="justify-content:space-between">
+          <label class="switch"><input type="checkbox" id="cfg-overlay-bilingual" checked><span>显示原文小字对照（关闭为极简单行）</span></label>
+          <label class="switch"><input type="checkbox" id="cfg-overlay-clickthrough"><span>锁定鼠标穿透</span></label>
+        </div>
+      </div>
+
+      <div class="section-box">
+        <div class="section-title">可选虚拟声卡 VB-Cable</div>
+        <div class="section-desc" id="vb-modal-desc">检测中…</div>
+        <div class="row-inline">
+          <button class="btn btn-warn" id="btn-install-vb">打开 VB-CABLE 官网</button>
+          <button class="btn" id="btn-refresh-dev-2">重新扫描声卡</button>
+          <button class="btn" id="btn-restore-mic">还原系统默认麦</button>
+        </div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-primary" data-close="modal-settings">完成</button>
+    </div>
+  </div>
+</div>
+
+<!-- 弹窗：OAuth GPT 僚机与本地记忆库 -->
+<div class="modal-backdrop" id="modal-copilot">
+  <div class="modal modal-wide">
+    <div class="modal-head">
+      <span class="modal-title">OAuth GPT 语音僚机 · 本地记忆库与转述词表</span>
+      <button class="btn btn-xs" data-close="modal-copilot">关闭</button>
+    </div>
+    <div class="modal-tabs">
+      <button class="tab-btn active" data-tab="copilot-tab-main">僚机与联系人档案</button>
+      <button class="tab-btn" data-tab="copilot-tab-text">文字撩聊 &amp; 人设</button>
+      <button class="tab-btn" data-tab="copilot-tab-glossary">转述词汇表</button>
+      <button class="tab-btn" data-tab="copilot-tab-mobile">手机自动同步</button>
+    </div>
+    <div class="modal-body">
+      <!-- Tab 1: 僚机与联系人档案 -->
+      <div id="copilot-tab-main" class="tab-pane" style="display:flex;flex-direction:column;gap:12px">
+        <div class="section-box">
+          <div class="row-inline" style="justify-content:space-between">
+            <div class="section-title">ChatGPT OAuth 引擎（复用本机登录态）</div>
+            <span class="mono" id="copilot-oauth-status" style="font-size:11px;color:var(--text-muted)">检测中…</span>
+          </div>
+          <div class="control-grid">
+            <div class="field">
+              <label class="field-label"><span>开启 GPT 实时僚机</span></label>
+              <label class="switch"><input type="checkbox" id="cfg-copilot-enabled" checked><span>防聊死建议 + 说错话护栏</span></label>
+            </div>
+            <div class="field">
+              <label class="field-label"><span>说错话刹车模式（可随时切换）</span></label>
+              <select class="select" id="cfg-copilot-guard">
+                <option value="bypass">旁路事后补救（0 延迟直出，有风险再补救）</option>
+                <option value="intercept">发前红绿灯拦截（踩雷时拦住并给改写）</option>
+              </select>
+            </div>
+            <div class="field">
+              <label class="field-label"><span>OAuth 推理模型</span></label>
+              <select class="select" id="cfg-copilot-model">
+                <option value="gpt-6-luna">GPT-6 Luna（极速低延迟 · 推荐）</option>
+                <option value="gpt-6.2-sol">GPT-6.2 Sol（高情商强推理）</option>
+                <option value="gpt-6.2-astra">GPT-6.2 Astra（通用平衡）</option>
+              </select>
+            </div>
+            <div class="field">
+              <label class="field-label"><span>当前聊天对象</span><button class="btn btn-xs" id="btn-new-contact-toggle" type="button">+ 新建</button></label>
+              <select class="select" id="cfg-copilot-contact"></select>
+            </div>
+          </div>
+          <div class="row-inline" style="justify-content:space-between;flex-wrap:wrap">
+            <label class="switch"><input type="checkbox" id="cfg-copilot-autosave" checked><span>通话双向字幕自动写入本地记忆库</span></label>
+            <div class="row-inline">
+              <button class="btn" id="btn-test-copilot" type="button">测试 OAuth GPT</button>
+              <button class="btn btn-primary" id="btn-save-copilot" type="button">保存僚机设置</button>
+            </div>
+          </div>
+          <div class="mono" id="copilot-test-result" style="font-size:11px;color:var(--text-muted)"></div>
+        </div>
+
+        <div class="section-box" id="contact-editor-box">
+          <div class="row-inline" style="justify-content:space-between">
+            <div class="section-title" id="contact-editor-title">联系人本地档案</div>
+            <button class="btn btn-xs" id="btn-refresh-contact" type="button">刷新</button>
+          </div>
+          <div class="control-grid">
+            <div class="field">
+              <label class="field-label"><span>姓名 / 称呼</span></label>
+              <input class="input" id="mem-contact-name" placeholder="例如：Alice">
+            </div>
+            <div class="field">
+              <label class="field-label"><span>微信/QQ 备注别名（逗号分隔，供手机端匹配）</span></label>
+              <input class="input" id="mem-contact-aliases" placeholder="例如：Alice, 爱丽丝">
+            </div>
+            <div class="field">
+              <label class="field-label"><span>关系亲密度</span></label>
+              <select class="select" id="mem-contact-tier">
+                <option value="1">Tier 1 · 普通朋友（自然口语）</option>
+                <option value="2">Tier 2 · 熟悉同好（共同话题）</option>
+                <option value="3">Tier 3 · 重点对象（潜台词 + 防踩雷）</option>
+              </select>
+            </div>
+            <div class="field">
+              <label class="field-label"><span>对方母语 / 常用沟通语言</span></label>
+              <input class="input" id="mem-contact-lang" placeholder="例如：en / es-MX">
+            </div>
+          </div>
+          <div class="field">
+            <label class="field-label"><span>个人背景与禁忌备注（GPT 每次都会参考）</span></label>
+            <input class="input" id="mem-contact-notes" placeholder="例如：19岁墨西哥大学生，养白色卷毛狗，忌发沉重经历或连发长消息">
+          </div>
+          <div class="row-inline" style="justify-content:flex-end">
+            <button class="btn btn-xs btn-danger" id="btn-delete-contact" type="button">删除联系人</button>
+            <button class="btn btn-xs btn-primary" id="btn-save-contact" type="button">保存联系人档案</button>
+          </div>
+        </div>
+
+        <div class="section-box">
+          <div class="section-title">话题钩子（Open Loops）与近期记忆</div>
+          <div class="copilot-loops" id="copilot-open-loops"></div>
+          <div class="row-inline">
+            <input class="input" id="input-new-loop" placeholder="记一个待跟进话题，如：周末约打王者 / 问她狗狗好点没">
+            <button class="btn btn-xs" id="btn-add-loop" type="button">添加钩子</button>
+          </div>
+          <div class="copilot-history" id="copilot-recent-history">
+            <div class="section-desc">暂无已入库消息，开始语音通话或连接手机端后会自动积累。</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab 2: 文字撩聊与人设 -->
+      <div id="copilot-tab-text" class="tab-pane" style="display:none;flex-direction:column;gap:12px">
+        <div class="section-box">
+          <div class="row-inline" style="justify-content:space-between">
+            <div class="section-title">我的人设（同步注入文字撩聊 &amp; 语音转述）</div>
+            <button class="btn btn-xs btn-primary" id="btn-save-persona" type="button">保存人设</button>
+          </div>
+          <div class="control-grid">
+            <div class="field">
+              <label class="field-label"><span>身份与自我介绍</span></label>
+              <input class="input" id="desktop-persona-bio" placeholder="例如：中国男生，24岁，喜欢王者、做饭和宠物">
+            </div>
+            <div class="field">
+              <label class="field-label"><span>说话风格偏好</span></label>
+              <input class="input" id="desktop-persona-style" placeholder="例如：口语简短自然、不要翻译腔或长难句">
+            </div>
+          </div>
+          <div class="field">
+            <label class="field-label"><span>忌用表达 / 雷区</span></label>
+            <input class="input" id="desktop-persona-avoid" placeholder="例如：不用破折号，不用 oil/baby 等油腻称呼">
+          </div>
+        </div>
+
+        <div class="section-box">
+          <div class="row-inline" style="justify-content:space-between">
+            <div class="section-title">文字聊天工作台（与手机端 /web 同源）</div>
+            <button class="btn btn-xs" id="btn-open-web-wingman" type="button">打开独立 /web 工作台</button>
+          </div>
+          <div class="control-grid">
+            <div class="field">
+              <label class="field-label"><span>模式</span></label>
+              <select class="select" id="desktop-text-mode">
+                <option value="localize">我要回话（中文草稿 → 1~3档地道外语 + 反译）</option>
+                <option value="analyze">对方说啥（外语来信 → 情绪潜台词 + 建议回复）</option>
+                <option value="brainwave">脑电波校准 / 老外视角验毒</option>
+              </select>
+            </div>
+            <div class="field">
+              <label class="field-label"><span>附加选项</span></label>
+              <label class="switch"><input type="checkbox" id="desktop-brainwave-inspect"><span>脑电波启用「老外视角验毒」</span></label>
+            </div>
+          </div>
+          <div class="field">
+            <textarea class="input" id="desktop-text-input" rows="3" style="min-height:68px;resize:vertical" placeholder="输入中文草稿、粘贴对方外语，或输入想校准/验毒的句子…"></textarea>
+          </div>
+          <div class="row-inline" style="justify-content:flex-end">
+            <button class="btn btn-primary btn-xs" id="btn-run-text-copilot" type="button">生成分析与建议</button>
+          </div>
+          <div id="desktop-text-output" style="display:flex;flex-direction:column;gap:8px;max-height:240px;overflow-y:auto"></div>
+        </div>
+      </div>
+
+      <!-- Tab 3: 全链路转述词汇表 -->
+      <div id="copilot-tab-glossary" class="tab-pane" style="display:none;flex-direction:column;gap:12px">
+        <div class="section-box">
+          <div class="section-title">全链路转述词汇表（翻译 + GPT 僚机共同遵守）</div>
+          <div class="section-desc">同时注入 <strong>云端翻译</strong>、<strong>本地翻译</strong> 和 <strong>OAuth GPT 僚机（接话建议 & 刹车改写）</strong>，保证翻出来的词和建议都按你的习惯来。</div>
+          <div class="control-grid">
+            <div class="field">
+              <label class="field-label"><span>生效范围</span></label>
+              <select class="select" id="mem-term-scope">
+                <option value="global">全局通用（对所有人有效）</option>
+                <option value="contact">仅当前联系人专属</option>
+              </select>
+            </div>
+            <div class="field">
+              <label class="field-label"><span>原词（中文或英文）</span></label>
+              <input class="input" id="mem-term-src" placeholder="如：弹力丝袜 / 开黑 / 宝宝">
+            </div>
+            <div class="field">
+              <label class="field-label"><span>指定转述译法</span></label>
+              <input class="input" id="mem-term-trg" placeholder="如：compression socks / queue up">
+            </div>
+            <div class="field">
+              <label class="field-label"><span>忌用译法 / 语境备注（可选）</span></label>
+              <input class="input" id="mem-term-avoid" placeholder="如：别翻成 silk stockings">
+            </div>
+          </div>
+          <div class="row-inline" style="justify-content:flex-end">
+            <button class="btn btn-primary btn-xs" id="btn-add-glossary-term" type="button">添加到本地记忆库</button>
+          </div>
+          <div class="glossary-list" id="mem-glossary-list"></div>
+        </div>
+      </div>
+
+      <!-- Tab 3: 手机端无障碍自动同步 -->
+      <div id="copilot-tab-mobile" class="tab-pane" style="display:none;flex-direction:column;gap:12px">
+        <div class="section-box">
+          <div class="section-title">Android 手机端微信 / QQ 无障碍自动同步</div>
+          <div class="section-desc">在安卓手机打开微信/QQ 与联系人聊天时，无障碍服务自动识别对方昵称校验防串台，把新气泡静默推送到电脑端 <span class="mono">POST /api/v1/copilot/ingest-messages</span> 去重入库。</div>
+          <div class="section-desc">连接信息请在顶部「跨机连接」查看或复制 <span class="mono">vb1://</span> 连接码（手机与电脑需在同一局域网，或填写公网反代地址）。</div>
+        </div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-primary" data-close="modal-copilot">完成</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast-stack" id="toast-stack"></div>
+
+<script src="app.js"></script>
+</body>
+</html>

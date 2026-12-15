@@ -1,0 +1,12 @@
+{
+  "host": "127.0.0.1",
+  "port": 18100,
+  "auth_token": "",
+  "public_ws": "",
+  "engine_mode": "cloud_bailian",
+  "tts_provider": "bailian",
+  "dashscope_api_key": "",
+  "minimax_api_key": "",
+  "copilot_enabled": false,
+  "copilot_auto_save_voice": false
+}
